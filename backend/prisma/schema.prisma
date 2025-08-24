@@ -1,0 +1,249 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  avatar    String?
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  ownedProjects     Project[]     @relation("ProjectOwner")
+  projectMembers    ProjectMember[]
+  sentInvites       ProjectInvite[] @relation("InviteSender")
+  receivedInvites   ProjectInvite[] @relation("InviteReceiver")
+  tasks             Task[]
+  assignedTasks     Task[]         @relation("TaskAssignee")
+  comments          Comment[]
+  codeChanges       CodeChange[]
+  cursorPositions   CursorPosition[]
+  chatMessages      ChatMessage[]
+  designElements    DesignElement[]
+
+  @@map("users")
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  inviteCode  String   @unique @default(cuid())
+  isPublic   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  ownerId     String
+  owner       User     @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members     ProjectMember[]
+  files       ProjectFile[]
+  tasks       Task[]
+  comments    Comment[]
+  codeChanges CodeChange[]
+  chatMessages ChatMessage[]
+  designElements DesignElement[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  role      UserRole @default(VIEWER)
+  joinedAt  DateTime @default(now())
+  projectId String
+  userId    String
+
+  // Relationships
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_members")
+}
+
+model ProjectInvite {
+  id        String   @id @default(cuid())
+  email     String
+  role      UserRole @default(VIEWER)
+  expiresAt DateTime
+  projectId String
+  senderId  String
+  receiverId String?
+
+  // Relationships
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sender   User    @relation("InviteSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User?   @relation("InviteReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@map("project_invites")
+}
+
+model ProjectFile {
+  id        String   @id @default(cuid())
+  name      String
+  path      String
+  content   String?
+  language  String?
+  size      Int      @default(0)
+  projectId String
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator   User       @relation(fields: [createdBy], references: [id])
+  codeChanges CodeChange[]
+
+  @@map("project_files")
+}
+
+model Task {
+  id          String      @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus  @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  dueDate     DateTime?
+  projectId   String
+  createdBy   String
+  assignedTo  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relationships
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator     User        @relation(fields: [createdBy], references: [id])
+  assignee    User?       @relation("TaskAssignee", fields: [assignedTo], references: [id])
+  comments    Comment[]
+  subtasks    Subtask[]
+
+  @@map("tasks")
+}
+
+model Subtask {
+  id        String   @id @default(cuid())
+  title     String
+  completed Boolean  @default(false)
+  taskId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("subtasks")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  projectId String?
+  taskId    String?
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("comments")
+}
+
+model CodeChange {
+  id        String   @id @default(cuid())
+  fileId    String
+  userId    String
+  projectId String
+  change    String // JSON string of the change
+  timestamp DateTime @default(now())
+
+  // Relationships
+  file    ProjectFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("code_changes")
+}
+
+model CursorPosition {
+  id        String   @id @default(cuid())
+  userId    String
+  projectId String
+  fileId    String?
+  line      Int
+  column    Int
+  timestamp DateTime @default(now())
+
+  // Relationships
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file    ProjectFile? @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@map("cursor_positions")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  content   String
+  userId    String
+  projectId String
+  timestamp DateTime @default(now())
+
+  // Relationships
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
+
+model DesignElement {
+  id        String   @id @default(cuid())
+  type      String   // rectangle, circle, text, image, etc.
+  data      String   // JSON string of element properties
+  userId    String
+  projectId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("design_elements")
+}
+
+enum UserRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
